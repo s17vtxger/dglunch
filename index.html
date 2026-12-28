@@ -23,6 +23,14 @@
       letter-spacing: -0.02em;
     }
 
+    h2 {
+      font-size: 18px;
+      font-weight: 800;
+      margin: 0 0 12px;
+      letter-spacing: -0.02em;
+      color: #191f28;
+    }
+
     #info {
       background-color: #e8f3ff;
       color: #1b64da;
@@ -106,6 +114,98 @@
     #error:empty {
       display: none;
     }
+
+    /* 별자리 운세 카드 */
+    .fortune-card {
+      margin-top: 28px;
+      background-color: #ffffff;
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+      border: 1px solid #eef0f3;
+    }
+
+    .fortune-select-wrap {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    select {
+      flex: 1;
+      font-size: 15px;
+      font-weight: 600;
+      color: #333d4b;
+      background-color: #f9fafb;
+      border: 1px solid #e5e8eb;
+      border-radius: 10px;
+      padding: 10px 12px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    select:focus {
+      border-color: #3182f6;
+      background-color: #ffffff;
+    }
+
+    .fortune-btn {
+      background-color: #3182f6;
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .fortune-btn:hover:not(:disabled) {
+      background-color: #1b64da;
+      color: #ffffff;
+    }
+
+    #fortuneResult {
+      display: none;
+      background-color: #f8f5ff;
+      border: 1px solid #e9d5ff;
+      border-radius: 12px;
+      padding: 14px 16px;
+      color: #333d4b;
+    }
+
+    #fortuneResult.show {
+      display: block;
+    }
+
+    .fortune-title {
+      font-size: 15px;
+      font-weight: 800;
+      color: #6b21a8;
+      margin-bottom: 6px;
+    }
+
+    .fortune-text {
+      font-size: 14px;
+      line-height: 1.6;
+      margin: 0 0 10px;
+      word-break: keep-all;
+    }
+
+    .fortune-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #581c87;
+    }
+
+    .fortune-badge {
+      background-color: #ffffff;
+      border: 1px solid #e9d5ff;
+      border-radius: 999px;
+      padding: 4px 10px;
+    }
   </style>
 </head>
 <body>
@@ -114,122 +214,23 @@
   <div id="menus"></div>
   <p id="error"></p>
 
-  <script>
-    const NEIS = "https://open.neis.go.kr/hub/mealServiceDietInfo";
-    const SHEET_URL = "https://script.google.com/macros/s/AKfycbzwNZYEfS9ATaJAZ1BW5LsP5_GKJB5R6nvK67PC9Q9wmdE4SEuL1SGPNI3f4pWv6kxZ/exec";
-    const DAY = 24 * 60 * 60 * 1000;
-    const ymd = date => date.toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }).replaceAll("-", "");
-
-    // 구글 시트 웹 앱과 GET 방식으로 통신하는 함수
-    async function callSheet(params) {
-      const query = new URLSearchParams(params).toString();
-      const url = `${SHEET_URL}?${query}`;
-
-      try {
-        // 헤더를 넣지 않고 기본 GET 요청만 전송
-        const response = await fetch(url);
-
-        if (!response.ok) {
-          throw new Error(`HTTP 오류 (${response.status})`);
-        }
-
-        const data = await response.json();
-        return data;
-      } catch (err) {
-        return {
-          ok: false,
-          error: err.message || "서버와 연결하지 못했습니다."
-        };
-      }
-    }
-
-    // 오늘 급식을 찾는다. 오늘 급식이 없으면(주말 · 방학) 1주씩 거슬러 올라가 가장 최근 급식을 찾는다
-    async function getMeal() {
-      for (let week = 0; week < 15; week++) {
-        const end = new Date(Date.now() - 7 * week * DAY);
-        const params = new URLSearchParams({
-          Type: "json", ATPT_OFCDC_SC_CODE: "B10", SD_SCHUL_CODE: "7010073", MMEAL_SC_CODE: "2",
-          MLSV_FROM_YMD: ymd(new Date(end.getTime() - 6 * DAY)), MLSV_TO_YMD: ymd(end),
-        });
-        const data = await (await fetch(NEIS + "?" + params)).json();
-        if (!data.mealServiceDietInfo) continue;                // 이 주에는 급식이 없다
-        const row = data.mealServiceDietInfo[1].row.at(-1);     // 날짜순으로 오므로 마지막 줄이 가장 최근
-        // 메뉴는 <br/>로 이어져 온다. 나누고, 뒤의 (알레르기 번호)를 지운다
-        const menus = row.DDISH_NM.split("<br/>").map(item => item.replace(/\([0-9.\s]*\)/g, "").trim()).filter(item => item);
-        return { day: row.MLSV_YMD, menus: menus };
-      }
-      return null;
-    }
-
-    // 화면에 보일 안내: 오늘 급식이 아니면 며칠 급식인지 알려 준다
-    function label(day) {
-      const date = `${Number(day.slice(4, 6))}월 ${Number(day.slice(6, 8))}일`;
-      return day === ymd(new Date()) ? `오늘(${date}) 점심입니다.` : `오늘은 급식이 없어 최근 급식(${date})을 보여 줍니다.`;
-    }
-
-    let hearts = {};   // 메뉴별 하트 수 (구글 시트와 동기화)
-    let isSaving = false;
-
-    function showError(msg) {
-      document.getElementById("error").textContent = msg ? `오류: ${msg}` : "";
-    }
-
-    function draw(day, menus) {
-      const box = document.getElementById("menus");
-      box.innerHTML = "";
-      for (const menu of menus) {
-        const row = document.createElement("div");
-        row.className = "row";
-        row.innerHTML = `<span>${menu}</span>`;
-        const button = document.createElement("button");
-        button.textContent = `❤️ ${hearts[menu] || 0}`;
-        button.disabled = isSaving;
-
-        button.onclick = async () => {
-          if (isSaving) return;
-
-          // 1. 먼저 숫자를 1 올리고 모든 하트 버튼 잠그기
-          showError("");
-          const prevCount = hearts[menu] || 0;
-          hearts[menu] = prevCount + 1;
-          isSaving = true;
-          draw(day, menus);
-
-          // 2. 구글 시트에 저장
-          const res = await callSheet({ date: day, menu: menu });
-
-          // 3. 저장 실패 시 숫자 되돌리고 까닭 표시
-          if (!res || res.ok === false) {
-            hearts[menu] = prevCount;
-            showError(res && res.error ? res.error : "하트를 저장하지 못했습니다.");
-          }
-
-          // 4. 버튼 잠금 해제 및 화면 갱신
-          isSaving = false;
-          draw(day, menus);
-        };
-
-        row.append(button);
-        box.append(row);
-      }
-    }
-
-    getMeal().then(async meal => {
-      const info = document.getElementById("info");
-      if (!meal) { info.textContent = "급식을 찾지 못했습니다."; return; }
-      info.textContent = label(meal.day) + " 좋아하는 메뉴에 하트를 눌러 주세요.";
-
-      // 먼저 메뉴를 0으로 그려 두고 시트에서 하트 수를 읽어 옴
-      draw(meal.day, meal.menus);
-
-      const res = await callSheet({ date: meal.day });
-      if (res && res.ok) {
-        hearts = res.counts || {};
-        draw(meal.day, meal.menus);
-      } else {
-        showError(res && res.error ? res.error : "시트에서 하트 수를 읽어 오지 못했습니다.");
-      }
-    }).catch(() => { document.getElementById("info").textContent = "나이스에 연결하지 못했습니다. 잠시 뒤 새로고침하세요."; });
-  </script>
-</body>
-</html>
+  <!-- 오늘의 별자리 운세 섹션 -->
+  <section class="fortune-card">
+    <h2>✨ 오늘의 별자리 운세</h2>
+    <div class="fortune-select-wrap">
+      <select id="zodiacSelect" aria-label="별자리 선택">
+        <option value="물병자리">♒ 물병자리 (1.20 ~ 2.18)</option>
+        <option value="물고기자리">♓ 물고기자리 (2.19 ~ 3.20)</option>
+        <option value="양자리">♈ 양자리 (3.21 ~ 4.19)</option>
+        <option value="황소자리">♉ 황소자리 (4.20 ~ 5.20)</option>
+        <option value="쌍둥이자리">♊ 쌍둥이자리 (5.21 ~ 6.21)</option>
+        <option value="게자리">♋ 게자리 (6.22 ~ 7.22)</option>
+        <option value="사자자리">♌ 사자자리 (7.23 ~ 8.22)</option>
+        <option value="처녀자리">♍ 처녀자리 (8.23 ~ 9.22)</option>
+        <option value="천칭자리">♎ 천칭자리 (9.23 ~ 10.22)</option>
+        <option value="전갈자리">♏ 전갈자리 (10.23 ~ 11.22)</option>
+        <option value="사수자리">♐ 사수자리 (11.23 ~ 12.24)</option>
+        <option value="염소자리">♑ 염소자리 (12.25 ~ 1.19)</option>
+      </select>
+      <button type="button" id="fortuneBtn" class="fortune-btn">운세 보기</button>
+    </div>
